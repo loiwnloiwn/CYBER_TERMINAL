@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CYBER_TERMINAL 2.0</title>
+    <style>
+        body {
+            background-color: #000;
+            color: #0f0;
+            font-family: 'Courier New', monospace;
+            margin: 0;
+            overflow: hidden;
+            --main-color: #0f0;
+            --secondary-color: #0a0;
+        }
+
+        #matrix {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: -1;
+            opacity: 0.15;
+        }
+
+        .terminal {
+            width: 80%;
+            max-width: 800px;
+            margin: 5% auto;
+            border: 1px solid var(--secondary-color);
+            box-shadow: 0 0 20px var(--main-color);
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .terminal::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--main-color), transparent);
+            animation: scanline 3s linear infinite;
+        }
+
+        @keyframes scanline {
+            0% { top: 0; }
+            100% { top: 100%; }
+        }
+
+        #output {
+            height: 60vh;
+            overflow-y: auto;
+            padding: 10px;
+        }
+
+        #input-line {
+            display: flex;
+        }
+
+        #prompt {
+            color: var(--main-color);
+            margin-right: 10px;
+        }
+
+        #input {
+            background: transparent;
+            border: none;
+            color: var(--main-color);
+            font-family: 'Courier New', monospace;
+            width: 100%;
+            outline: none;
+            caret-color: var(--main-color);
+        }
+
+        .command {
+            color: var(--main-color);
+            margin-bottom: 5px;
+        }
+
+        .response {
+            color: var(--secondary-color);
+            margin-bottom: 15px;
+            text-shadow: 0 0 5px var(--secondary-color);
+        }
+
+        .error {
+            color: #f00;
+            animation: glitch 0.5s infinite;
+        }
+
+        @keyframes glitch {
+            0% { text-shadow: -2px 0 red; }
+            25% { text-shadow: 2px 0 blue; }
+            50% { text-shadow: -2px -2px red; }
+            75% { text-shadow: 2px 2px blue; }
+            100% { text-shadow: -2px 0 red; }
+        }
+
+        .blink {
+            animation: blink 1s step-end infinite;
+        }
+
+        @keyframes blink {
+            from, to { opacity: 1; }
+            50% { opacity: 0; }
+        }
+
+        .ascii-art {
+            color: var(--main-color);
+            white-space: pre;
+            font-family: monospace;
+            line-height: 1.3;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="matrix"></canvas>
+    
+    <div class="terminal">
+        <div id="output">
+            <div class="response">>_ ЗАГРУЗКА СИСТЕМЫ...</div>
+            <div class="response">>_ ПОДКЛЮЧЕНИЕ К СЕТИ...</div>
+            <div class="response">>_ ДОСТУП РАЗРЕШЁН</div>
+            <div class="response">>_ ВВЕДИТЕ <span class="blink">help</span> ДЛЯ СПИСКА КОМАНД</div>
+        </div>
+        <div id="input-line">
+            <span id="prompt">></span>
+            <input type="text" id="input" autofocus>
+        </div>
+    </div>
+
+    <!-- Скрытый аудиоэлемент для звуков -->
+    <audio id="typing-sound" src="https://assets.mixkit.co/sfx/preview/mixkit-keyboard-typing-1386.mp3" preload="auto"></audio>
+    <audio id="error-sound" src="https://assets.mixkit.co/sfx/preview/mixkit-alarm-digital-clock-beep-989.mp3" preload="auto"></audio>
+    <audio id="success-sound" src="https://assets.mixkit.co/sfx/preview/mixkit-unlock-game-notification-253.mp3" preload="auto"></audio>
+
+    <script>
+        // Matrix Rain Effect
+        const canvas = document.getElementById('matrix');
+        const ctx = canvas.getContext('2d');
+        
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        
+        const katakana = 'アァカサタナハマヤャラワガザダバパイィキシチニヒミリヰギジヂビピウゥクスツヌフムユュルグズブヅプエェケセテネヘメレヱゲゼデベペオォコソトノホモヨョロヲゴゾドボポヴッン';
+        const latin = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        const nums = '0123456789';
+        const alphabet = katakana + latin + nums;
+        
+        const fontSize = 16;
+        const columns = canvas.width / fontSize;
+        
+        const rainDrops = [];
+        for (let i = 0; i < columns; i++) {
+            rainDrops[i] = 1;
+        }
+        
+        const draw = () => {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.fillStyle = 'var(--main-color)';
+            ctx.font = fontSize + 'px monospace';
+            
+            for (let i = 0; i < rainDrops.length; i++) {
+                const text = alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+                ctx.fillText(text, i * fontSize, rainDrops[i] * fontSize);
+                
+                if (rainDrops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+                    rainDrops[i] = 0;
+                }
+                rainDrops[i]++;
+            }
+        };
+        
+        setInterval(draw, 30);
+
+        // Звуки
+        const typingSound = document.getElementById('typing-sound');
+        const errorSound = document.getElementById('error-sound');
+        const successSound = document.getElementById('success-sound');
+
+        function playSound(sound) {
+            sound.currentTime = 0;
+            sound.play().catch(e => console.log("Автоплей заблокирован"));
+        }
+
+        // Terminal Logic
+        const themes = {
+            green: { main: '#0f0', secondary: '#0a0' },
+            blue: { main: '#0ff', secondary: '#0aa' },
+            red: { main: '#f00', secondary: '#a00' },
+            purple: { main: '#f0f', secondary: '#a0a' }
+        };
+
+        const asciiArt = `
+        ██████╗  ██████╗ ██╗   ██╗███████╗
+        ██╔══██╗██╔═══██╗██║   ██║██╔════╝
+        ██████╔╝██║   ██║██║   ██║█████╗  
+        ██╔══██╗██║   ██║╚██╗ ██╔╝██╔══╝  
+        ██████╔╝╚██████╔╝ ╚████╔╝ ███████╗
+        ╚═════╝  ╚═════╝   ╚═══╝  ╚══════╝
+        `;
+
+        const passwordGame = {
+            password: "1337",
+            attempts: 3,
+            active: false
+        };
+
+        const commands = {
+            help: {
+                response: [
+                    "ДОСТУПНЫЕ КОМАНДЫ:",
+                    "help - этот список",
+                    "about - информация",
+                    "contact - контакты",
+                    "hack - попробовать взломать систему",
+                    "theme [цвет] - сменить тему (green, blue, red, purple)",
+                    "logo - показать ASCII-арт",
+                    "game - мини-игра 'Угадай пароль'",
+                    "clear - очистить терминал"
+                ],
+                sound: successSound
+            },
+            about: {
+                response: [
+                    ">_ СИСТЕМНАЯ ИНФОРМАЦИЯ:",
+                    "ВЕРСИЯ: 2.0",
+                    "СТАТУС: ЗАЩИЩЕНО",
+                    "ОЗУ: 78%",
+                    "ПОЛЬЗОВАТЕЛЬ: АНОНИМ",
+                    "ТЕМА: " + Object.keys(themes).join(', ')
+                ],
+                sound: successSound
+            },
+            contact: {
+                response: [
+                    ">_ КОНТАКТЫ:",
+                    "TELEGRAM: @username",
+                    "EMAIL: user@domain.com",
+                    "GITHUB: github.com/user"
+                ],
+                sound: successSound
+            },
+            hack: {
+                response: [
+                    ">_ ИНИЦИАЛИЗАЦИЯ ВЗЛОМА...",
+                    "ПОДБОР ПАРОЛЯ...",
+                    "25% ...ОШИБКА!",
+                    "50% ...ДОСТУП ЗАПРЕЩЁН",
+                    "75% ...ОБХОД ЗАЩИТЫ",
+                    "100% ...СИСТЕМА ВЗЛОМАНА!",
+                    " ",
+                    "НАЖМИТЕ F11 ДЛЯ ПОЛНОЭКРАННОГО РЕЖИМА"
+                ],
+                class: "error",
+                sound: errorSound
+            },
+            theme: {
+                action: (args) => {
+                    if (args.length === 0) {
+                        return {
+                            response: ["Укажите цвет (green, blue, red, purple)"],
+                            class: "error",
+                            sound: errorSound
+                        };
+                    }
+                    const color = args[0].toLowerCase();
+                    if (themes[color]) {
+                        document.documentElement.style.setProperty('--main-color', themes[color].main);
+                        document.documentElement.style.setProperty('--secondary-color', themes[color].secondary);
+                        return {
+                            response: [`Тема изменена на ${color}`],
+                            sound: successSound
+                        };
+                    } else {
+                        return {
+                            response: ["Неизвестный цвет. Доступные: " + Object.keys(themes).join(', ')],
+                            class: "error",
+                            sound: errorSound
+                        };
+                    }
+                }
+            },
+            logo: {
+                response: [asciiArt],
+                class: "ascii-art",
+                sound: successSound
+            },
+            game: {
+                action: () => {
+                    passwordGame.active = true;
+                    passwordGame.attempts = 3;
+                    return {
+                        response: [
+                            ">_ МИНИ-ИГРА: УГАДАЙ ПАРОЛЬ",
+                            "Система загадала 4-значный код",
+                            `У вас ${passwordGame.attempts} попытки`,
+                            "Вводите пароль командой 'guess [число]'"
+                        ],
+                        sound: successSound
+                    };
+                }
+            },
+            guess: {
+                action: (args) => {
+                    if (!passwordGame.active) {
+                        return {
+                            response: ["Сначала запустите игру командой 'game'"],
+                            class: "error",
+                            sound: errorSound
+                        };
+                    }
+                    if (args.length === 0) {
+                        return {
+                            response: ["Введите число после guess"],
+                            class: "error",
+                            sound: errorSound
+                        };
+                    }
+                    const guess = args[0];
+                    passwordGame.attempts--;
+                    
+                    if (guess === passwordGame.password) {
+                        passwordGame.active = false;
+                        return {
+                            response: [
+                                ">_ ДОСТУП РАЗРЕШЁН!",
+                                "Пароль верный!",
+                                "Получен доступ к секретным файлам..."
+                            ],
+                            sound: successSound
+                        };
+                    } else if (passwordGame.attempts > 0) {
+                        return {
+                            response: [
+                                "Неверно! Осталось попыток: " + passwordGame.attempts,
+                                guess.length !== passwordGame.password.length ? 
+                                    `Подсказка: пароль содержит ${passwordGame.password.length} символа` : 
+                                    "Пароль неверный, но длина совпадает"
+                            ],
+                            sound: errorSound
+                        };
+                    } else {
+                        passwordGame.active = false;
+                        return {
+                            response: [
+                                ">_ ДОСТУП ЗАПРЕЩЁН!",
+                                "Пароль: " + passwordGame.password,
+                                "Игра окончена. Введите 'game' для повторной попытки"
+                            ],
+                            class: "error",
+                            sound: errorSound
+                        };
+                    }
+                }
+            },
+            clear: {
+                response: [],
+                action: () => { document.getElementById('output').innerHTML = ''; },
+                sound: successSound
+            }
+        };
+
+        const input = document.getElementById('input');
+        const output = document.getElementById('output');
+
+        // Воспроизведение звука при печати
+        input.addEventListener('keydown', () => {
+            playSound(typingSound);
+        });
+
+        input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                const fullCommand = input.value.trim();
+                input.value = '';
+                
+                // Разделение команды и аргументов
+                const parts = fullCommand.split(' ');
+                const command = parts[0].toLowerCase();
+                const args = parts.slice(1);
+                
+                // Добавление команды в вывод
+                const commandElement = document.createElement('div');
+                commandElement.className = 'command';
+                commandElement.textContent = '> ' + fullCommand;
+                output.appendChild(commandElement);
+                
+                // Обработка команды
+                let result;
+                if (commands[command]) {
+                    if (commands[command].action) {
+                        result = commands[command].action(args);
+                    } else {
+                        result = commands[command];
+                    }
+                    
+                    // Воспроизведение звука
+                    if (result.sound) {
+                        playSound(result.sound);
+                    } else if (commands[command].sound) {
+                        playSound(commands[command].sound);
+                    }
+                    
+                    // Вывод результата
+                    result.response.forEach(line => {
+                        const responseElement = document.createElement('div');
+                        responseElement.className = result.class || commands[command].class || 'response';
+                        responseElement.textContent = line;
+                        output.appendChild(responseElement);
+                    });
+                } else {
+                    playSound(errorSound);
+                    const errorElement = document.createElement('div');
+                    errorElement.className = 'error';
+                    errorElement.textContent = 'ОШИБКА: КОМАНДА НЕ НАЙДЕНА. ВВЕДИТЕ help';
+                    output.appendChild(errorElement);
+                }
+                
+                // Прокрутка вниз
+                output.scrollTop = output.scrollHeight;
+            }
+        });
+
+        // Автофокус на ввод
+        document.addEventListener('click', () => {
+            input.focus();
+        });
+    </script>
+</body>
+</html>
